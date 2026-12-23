@@ -423,9 +423,9 @@ function updateTotals(){
 }
 function eggChance(){ return pulls>=PULLS-5 ? 0.03 : 0.01; }
 
-const RUN_BONUS={2:3,3:5,4:10,5:15,6:30}, RUN_NAME={2:'相鄰雙同',3:'相鄰三同',4:'相鄰四同',5:'相鄰五同',6:'六同全中'};
+const RUN_BONUS={2:3,3:6,4:12,5:18,6:30}, RUN_NAME={2:'相鄰雙同',3:'相鄰三同',4:'相鄰四同',5:'相鄰五同',6:'六同全中'};
 const STR_BONUS={3:6,4:12,5:20,6:30}, STR_NAME={3:'三順子',4:'四順子',5:'五順子',6:'六順子'};
-const SCT_BONUS={3:3,4:6,5:12}, SCT_NAME={3:'分散三同',4:'分散四同',5:'分散五同'};
+const SCT_BONUS={3:4,4:8,5:12}, SCT_NAME={3:'分散三同',4:'分散四同',5:'分散五同'};
 const span=(a,b)=>Array.from({length:b-a+1},(_,k)=>a+k);
 
 const EVENT_CHANCE=0.12, BIG_CHANCE=0.06, HIDDEN_SHARE=0.7;
