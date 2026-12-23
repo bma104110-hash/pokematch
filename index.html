@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>寶可夢拉霸機</title>
-<meta name="claude:search" content="拉 15 次拉霸機，每次為 HP、攻擊、魔攻、物防、魔防、速度各加 1 到 10 點，最後從 1025 隻寶可夢中找出種族值最接近的一隻，顯示圖片、名稱與數值對比。類似寶可夢扭蛋或抽卡的小遊戲。">
+<meta name="claude:search" content="拉 12 次拉霸機，每次為 HP、攻擊、魔攻、物防、魔防、速度各加 1 到 10 點，最後從 1025 隻寶可夢中找出種族值最接近的一隻，顯示圖片、名稱與數值對比。類似寶可夢扭蛋或抽卡的小遊戲。">
 <style>
 :root{--bg:#f6f7fb;--card:#fff;--text:#1d2433;--muted:#6b7385;--accent:#e3350d;--bar:#e6e9f0}
 @media (prefers-color-scheme:dark){:root{--bg:#14171f;--card:#1e222d;--text:#eef0f6;--muted:#98a0b3;--bar:#2c3240}}
@@ -195,6 +195,10 @@ h1{margin-bottom:16px}
 #peekbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:42;width:auto;margin:0;padding:10px 22px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 #peekbar[hidden]{display:none}
 .peekbtn{background:none;color:var(--muted);margin-top:6px;padding:6px;font-size:.85rem}
+.rk-f{background:#1f2937;color:#9ca3af}
+.rank.slam-f{animation:slamd 1.4s ease-out both}
+.rank.slam-f .cap{color:var(--muted)}
+.modal.tier-f .mbox{filter:grayscale(.95) brightness(.9)}
 </style>
 </head>
 <body>
@@ -202,7 +206,7 @@ h1{margin-bottom:16px}
   <div id="vol"><button id="mute" aria-label="音效開關">🔊</button><input id="volume" type="range" min="0" max="100" step="5" value="80" aria-label="音量"></div>
   <h1>寶可夢拉霸機</h1>
   <div class="card">
-    <div class="counter">第 <b id="cnt">0</b> / 15 次</div>
+    <div class="counter">第 <b id="cnt">0</b> / <span id="cmax">12</span> 次</div>
     <div class="reels" id="reels"></div>
     <button id="go">拉！</button>
     <div id="status"></div>
@@ -298,7 +302,8 @@ function match(me){
 }
 
 DATA = EMBED.map(a=>({id:a[0],name:a[1],stats:a[2]}));
-const PULLS=15;
+const PULLS=12, EXTRA_CHANCE=0.3;
+let maxPulls=PULLS, extraGranted=false;
 let pulls=0, totals=[0,0,0,0,0,0], busy=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -375,6 +380,7 @@ const SFX={
   hit(d){ d=d||0; tone(90,.5,'sine',.25,d,40); noise(.35,.14,d,900); },
   // the rank reveal: bigger rank = longer, brighter, louder
   slam(rk){
+    if(rk==='F'){ tone(262,.3,'sawtooth',.08,0,196); tone(196,.3,'sawtooth',.08,.3,147); tone(147,.7,'sawtooth',.09,.6,90); SFX.hit(.9); return; }
     if(rk==='D'){ tone(392,.25,'sawtooth',.07,0,330); tone(330,.25,'sawtooth',.07,.25,262); tone(262,.5,'sawtooth',.07,.5,180); return; }
     SFX.hit(0);
     if(rk==='C'){ tone(440,.2,'triangle',.1,.05); return; }
@@ -415,7 +421,7 @@ function updateTotals(){
   });
   document.getElementById('cnt').textContent=pulls;
 }
-function eggChance(){ return pulls>=10 ? 0.03 : 0.01; }
+function eggChance(){ return pulls>=PULLS-5 ? 0.03 : 0.01; }
 
 const RUN_BONUS={2:3,3:5,4:10,5:15,6:30}, RUN_NAME={2:'相鄰雙同',3:'相鄰三同',4:'相鄰四同',5:'相鄰五同',6:'六同全中'};
 const STR_BONUS={3:6,4:12,5:20,6:30}, STR_NAME={3:'三順子',4:'四順子',5:'五順子',6:'六順子'};
@@ -553,9 +559,15 @@ const BIG_EVENTS=[
 
 // ---------- rival challenges at rounds 4 / 8 / 12 ----------
 const RIVALS={6:{lo:180,hi:260,min:5,max:8},9:{lo:320,hi:420,min:9,max:12},12:{lo:490,hi:580,min:13,max:20}};
-const RIVAL_CHANCE=0.6;
+const RIVAL_CHANCE=0.4;
 let rivalPlan=null;
 // each of the three rounds appears with 60%; if none came up, one of them is picked so every game has at least one
+async function grantExtra(){
+  document.getElementById('cmax').textContent=(PULLS+1)+' 🎁';
+  showBanner('🎁 額外獎勵！再拉霸一次！',true);
+  SFX.bigBonus(0); flashOnly(); bigFireworks();
+  await sleep(1800);
+}
 function planRivals(){
   const rs=Object.keys(RIVALS).map(Number);
   let plan=rs.filter(()=>Math.random()<RIVAL_CHANCE);
@@ -725,7 +737,7 @@ async function applyBonus(v){
   }
 }
 async function pull(){
-  if(busy||pulls>=PULLS) return;
+  if(busy||pulls>=maxPulls) return;
   busy=true; btn.disabled=true;
   ac(); SFX.pull();
   const chance=eggChance();
@@ -781,27 +793,31 @@ async function pull(){
   await rollBigEvent();
   await rollRival(pulls+1);
   pulls++;
+  // 30% of games: a surprise bonus spin after the last regular round
+  if(pulls===PULLS && !extraGranted && Math.random()<EXTRA_CHANCE){ extraGranted=true; maxPulls=PULLS+1; }
   updateTotals();
   updateFloat();
+  if(extraGranted && pulls===PULLS) await grantExtra();
   
   busy=false; btn.disabled=false;
-  if(pulls>=PULLS){
+  if(pulls>=maxPulls){
     btn.textContent='再玩一局';
     if(!eggNames.length) document.getElementById('status').textContent='拉霸完成！';
     setTimeout(()=>showModal(totals.slice()),eggNames.length?1500:600);
   }else{
-    btn.textContent='拉！（還剩 '+(PULLS-pulls)+' 次）';
+    btn.textContent=(extraGranted&&pulls===PULLS)?'🎁 額外拉霸一次！':'拉！（還剩 '+(maxPulls-pulls)+' 次）';
   }
 }
 function reset(){
-  rivalPlan=null;
+  rivalPlan=null; maxPulls=PULLS; extraGranted=false;
+  document.getElementById('cmax').textContent=PULLS;
   pulls=0; totals=[0,0,0,0,0,0];
   buildReels(); updateTotals();
   clearFloat(); document.getElementById('out').innerHTML='';
   document.getElementById('status').textContent='';
   btn.textContent='拉！';
 }
-btn.onclick=()=>{ ac(); if(pulls>=PULLS){ SFX.click(); reset(); } else pull(); };
+btn.onclick=()=>{ ac(); if(pulls>=maxPulls){ SFX.click(); reset(); } else pull(); };
 const muteBtn=document.getElementById('mute'), volEl=document.getElementById('volume');
 function paintVol(){
   const off=muted||volume===0;
@@ -822,10 +838,10 @@ paintVol();
 
 const floatBox=document.getElementById('float');
 const floatEls=new Map();
-function floatCount(k){ return k<=3?10 : k<=7?17 : k<=10?13 : k<=12?9 : 5; }
+function floatCount(k){ k=Math.ceil(k*15/12); return k<=3?10 : k<=7?17 : k<=10?13 : k<=12?9 : 5; }
 function clearFloat(){ floatEls.forEach(e=>e.remove()); floatEls.clear(); floatBox.style.display=''; }
 function updateFloat(){
-  if(pulls>=PULLS){ floatEls.forEach(e=>e.remove()); floatEls.clear(); floatBox.style.display='none'; return; }
+  if(pulls>=maxPulls){ floatEls.forEach(e=>e.remove()); floatEls.clear(); floatBox.style.display='none'; return; }
   const n=floatCount(pulls);
   const ranked=DATA.map(p=>({p,d:p.stats.reduce((s,v,i)=>s+(v-totals[i])**2,0)}))
     .sort((a,b)=>a.d-b.d).slice(0,n).map(x=>x.p);
@@ -894,9 +910,11 @@ function rankOf(p){
   if(bst>=500) return 'A';
   if(bst>=450) return 'B';
   if(bst>=400) return 'C';
-  return 'D';
+  if(bst>=350) return 'D';
+  return 'F';
 }
 const TIERS={
+  'F': {wait:1000,cap:'慘不忍睹…', conf:0,   bursts:0,  gap:0,   flash:0, shake:0, rays:false, btn:800},
   'D': {wait:900, cap:'再接再厲…', conf:0,   bursts:0,  gap:0,   flash:0, shake:0, rays:false, btn:700},
   'C': {wait:900, cap:'普普通通', conf:0,   bursts:1,  gap:0,   flash:0, shake:0, rays:false, btn:700},
   'B': {wait:1100,cap:'還不錯喔！', conf:14,  bursts:3,  gap:250, flash:0, shake:1, rays:false, btn:900},
@@ -936,7 +954,7 @@ function showModal(me){
   const modal=document.getElementById('modal'), rank=document.getElementById('mrank');
   modal.className='modal tier-'+key;
   document.querySelector('#modal .mbox').className='mbox';
-  document.querySelector('#modal .mt').textContent=(rk==='D'||rk==='C')?'你是…':'恭喜！你就是';
+  document.querySelector('#modal .mt').textContent=(rk==='F'||rk==='D'||rk==='C')?'你是…':'恭喜！你就是';
   document.getElementById('mimg').src=ART(best.id);
   document.getElementById('mname').textContent='No.'+best.id+' '+best.name;
   document.getElementById('msub').textContent='你的最終數值最接近 '+best.name+'！';
